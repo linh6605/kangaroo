@@ -696,23 +696,8 @@ function increment_setting_int($db, $key, $delta) {
 
 
 function get_total_tame_traps($db) {
-    $curr = find_setting_or_null($db, "total_tame_traps");
-    if ($curr === null) {
-        set_setting($db, "total_tame_traps", "0");
-        return 0;
-    }
-    return intval($curr);
-}
-
-function reconcile_total_tame_traps($db, $force = false) {
-    // Only in dedicated CLI terminal can a manual full table scan ever run if user explicitly forces it
-    if ($force && php_sapi_name() === "cli") {
-        @set_time_limit(0);
-        $actual = intval($db->querySingle("SELECT COUNT(*) FROM tame_traps;"));
-        set_setting($db, "total_tame_traps", (string)$actual);
-        return $actual;
-    }
-    return get_total_tame_traps($db);
+    $val = find_setting_or_null($db, "total_tame_traps");
+    return ($val !== null) ? intval($val) : 0;
 }
 
 
@@ -1244,9 +1229,19 @@ try {
             exit;
         }
 
+        // Hard Safety Guardrail: NEVER allow reset on any database other than ephemeral verify.db
+        if (!$is_verify_mode || basename($db_path) !== "verify.db") {
+            $db->close();
+            http_response_code(500);
+            echo json_encode(["status" => "ERROR", "message" => "CRITICAL: Refusing to reset a non-verification database!"]);
+            exit;
+        }
+
         $db->exec("BEGIN IMMEDIATE TRANSACTION;");
         $db->exec("DELETE FROM tame_traps;");
         $db->exec("DELETE FROM active_workers;");
+        $db->exec("INSERT OR REPLACE INTO system_settings (setting_key, setting_value) VALUES ('total_tame_traps', '0');");
+        $db->exec("INSERT OR REPLACE INTO system_settings (setting_key, setting_value) VALUES ('total_wild_dps', '0');");
         $db->exec("DELETE FROM system_settings WHERE setting_key IN ('verify_solved', 'verify_puzzle_id', 'total_wild_steps');");
         $db->exec("COMMIT;");
 
@@ -1270,8 +1265,6 @@ try {
         set_setting($db, "target_dp", (string)$v_target_dp);
         set_setting($db, "batch_limit", (string)$v_batch);
         set_setting($db, "heartbeat_sec", "1");
-        set_setting($db, "total_tame_traps", "0");
-        set_setting($db, "total_wild_dps", "0");
         $db->close();
 
         echo json_encode([
@@ -1473,7 +1466,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 }
             }
 
-            $total = reconcile_total_tame_traps($db, false);
+            $total = get_total_tame_traps($db);
             if ($is_verify_mode) {
                 $target_dp = intval(get_required_setting($db, "target_dp"));
                 $dp_bits = intval(get_required_setting($db, "dp_mask_bits"));
@@ -1689,7 +1682,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 }
             }
 
-            $total_traps = reconcile_total_tame_traps($db, false);
+            $total_traps = get_total_tame_traps($db);
             $target_dp = $is_verify_mode
                 ? intval(get_required_setting($db, "target_dp"))
                 : intval(find_setting_or_null($db, "target_dp") ?? PUZZLE140_DEFAULT_TARGET_DP);
@@ -1734,18 +1727,10 @@ if ($action === "submit_tame" || $action === "check_wild") {
         exit;
     }
 
-    // API: RECONCILE TOTAL TAME TRAPS
-    if ($action === "reconcile") {
-        header("Content-Type: application/json");
-        $actual = get_total_tame_traps($db);
-        echo json_encode(["status" => "SUCCESS", "total_tame_traps" => $actual]);
-        exit;
-    }
-
     // API 5: GET STATS
     if ($action === "get_stats") {
         header("Content-Type: application/json");
-        $total_traps = reconcile_total_tame_traps($db, false);
+        $total_traps = get_total_tame_traps($db);
         $target_dp = $is_verify_mode
             ? intval(get_required_setting($db, "target_dp"))
             : intval(find_setting_or_null($db, "target_dp") ?? PUZZLE140_DEFAULT_TARGET_DP);
@@ -1791,7 +1776,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
     }
 
     // Web Dashboard (action == "")
-    $total_traps = reconcile_total_tame_traps($db, false);
+    $total_traps = get_total_tame_traps($db);
     $target_dp = $is_verify_mode
         ? intval(get_required_setting($db, "target_dp"))
         : intval(find_setting_or_null($db, "target_dp") ?? PUZZLE140_DEFAULT_TARGET_DP);
