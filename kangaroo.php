@@ -1175,7 +1175,7 @@ try {
     $db->exec("PRAGMA mmap_size = " . ($is_verify_mode ? "33554432" : "2147483648") . ";");
     $db->exec("PRAGMA temp_store = MEMORY;");
     $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_wild (dp_x BLOB PRIMARY KEY, bin_dist BLOB NOT NULL) WITHOUT ROWID;");
-    $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_tame (dp_x BLOB NOT NULL, total_distance BLOB NOT NULL);");
+    $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_tame (dp_x BLOB PRIMARY KEY, total_distance BLOB NOT NULL) WITHOUT ROWID;");
 
 
     if ($db_needs_init) {
@@ -1281,7 +1281,7 @@ try {
     // API 1: GET TASK
     if ($action === "get_task") {
         header("Content-Type: application/json");
-        $tame_count = intval(find_setting_or_null($db, "total_tame_traps") ?? 0);
+        $tame_count = get_total_tame_traps($db);
         $target_dp = $is_verify_mode
             ? intval(get_required_setting($db, "target_dp"))
             : intval(find_setting_or_null($db, "target_dp") ?? PUZZLE140_DEFAULT_TARGET_DP);
@@ -1381,7 +1381,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
             $actual_inserted = 0;
             if ($batch_size > 0) {
                 // Multi-row chunk ingestion (250 rows / 500 params per INSERT):
-                // Eliminates 16,000 FFI context switches per 4,000 DP batch down to only 16 executions
+                // In-Memory Index-Organized Table (WITHOUT ROWID): filters duplicates in RAM before disk write
                 $db->exec("BEGIN TRANSACTION;");
                 $chunk_size = 250;
                 $total_items = count($items_to_insert);
@@ -1390,7 +1390,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $slice_count = count($slice);
                     if ($slice_count === 0) continue;
                     $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
-                    $t_ins = $db->prepare("INSERT INTO incoming_tame (dp_x, total_distance) VALUES " . $placeholders . ";");
+                    $t_ins = $db->prepare("INSERT OR REPLACE INTO incoming_tame (dp_x, total_distance) VALUES " . $placeholders . ";");
                     $p_idx = 1;
                     foreach ($slice as $item) {
                         $t_ins->bindValue($p_idx++, $item["x"], SQLITE3_BLOB);
