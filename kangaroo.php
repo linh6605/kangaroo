@@ -1178,7 +1178,7 @@ try {
     $db->exec("PRAGMA synchronous = NORMAL;");
     $db->exec("PRAGMA wal_autocheckpoint = 4000;");
     $db->exec("PRAGMA cache_size = " . ($is_verify_mode ? "-4096" : "-262144") . ";");
-    $db->exec("PRAGMA mmap_size = " . ($is_verify_mode ? "33554432" : "2147483648") . ";");
+    $db->exec("PRAGMA mmap_size = " . ($is_verify_mode ? "33554432" : "8589934592") . ";");
     $db->exec("PRAGMA temp_store = MEMORY;");
 
 
@@ -1412,7 +1412,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $in_tx = true;
 
                     if ($batch_size > 0) {
-                        $db->exec("INSERT OR IGNORE INTO tame_traps (dp_x, total_distance) SELECT dp_x, total_distance FROM incoming_tame;");
+                        $db->exec("INSERT OR IGNORE INTO tame_traps (dp_x, total_distance) SELECT dp_x, total_distance FROM incoming_tame ORDER BY dp_x ASC;");
                         $actual_inserted = $db->changes();
                         $db->exec("DELETE FROM incoming_tame;");
                     }
@@ -1523,17 +1523,18 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 $db->exec("BEGIN TRANSACTION;");
                 try {
                     $chunk_size = 250;
-                    $total_items = count($dp_list);
+                    $chunk_size = 250;
+                    $total_items = $batch_size;
                     for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
-                        $slice = array_slice($dp_list, $offset, $chunk_size);
-                        $slice_count = count($slice);
+                        $end = min($offset + $chunk_size, $total_items);
+                        $slice_count = $end - $offset;
                         if ($slice_count === 0) continue;
                         $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
                         $ins_stmt = $db->prepare("INSERT OR REPLACE INTO incoming_wild (dp_x, bin_dist) VALUES " . $placeholders . ";");
                         $p_idx = 1;
-                        foreach ($slice as $dp_item) {
-                            $ins_stmt->bindValue($p_idx++, $dp_item["bin_x"], SQLITE3_BLOB);
-                            $ins_stmt->bindValue($p_idx++, $dp_item["bin_dist"], SQLITE3_BLOB);
+                        for ($i = $offset; $i < $end; ++$i) {
+                            $ins_stmt->bindValue($p_idx++, $dp_list[$i]["bin_x"], SQLITE3_BLOB);
+                            $ins_stmt->bindValue($p_idx++, $dp_list[$i]["bin_dist"], SQLITE3_BLOB);
                         }
                         $ins_stmt->execute();
                         $ins_stmt->close();
