@@ -1369,17 +1369,8 @@ if ($action === "submit_tame" || $action === "check_wild") {
 
         if ($action === "submit_tame") {
             $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_tame (dp_x BLOB PRIMARY KEY, total_distance BLOB NOT NULL) WITHOUT ROWID;");
-            $items_to_insert = [];
-            foreach ($dp_list as $dp) {
-                $bin_x = $dp["bin_x"];
-                $bin_dist = $dp["bin_dist"];
-                $packed_dist = ltrim($bin_dist, "\0");
-                if ($packed_dist === "") {
-                    $packed_dist = "\0";
-                }
-                $items_to_insert[] = ["x" => $bin_x, "dist" => $packed_dist];
-            }
 
+            // Zero-Allocation Hot Path: Stream directly from $dp_list into SQLite bindValue, eliminating $items_to_insert intermediate array
             // Items are guaranteed pre-sorted by 32-byte DP x by client C++ (std::sort in sysd.cpp, 0.15ms)
             // Eliminates 18ms PHP interpreter usort bottleneck and feeds sequential keys to SQLite WITHOUT ROWID
 
@@ -1390,17 +1381,18 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 $db->exec("BEGIN TRANSACTION;");
                 try {
                     $chunk_size = 250;
-                    $total_items = count($items_to_insert);
+                    $total_items = $batch_size;
                     for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
-                        $slice = array_slice($items_to_insert, $offset, $chunk_size);
+                        $slice = array_slice($dp_list, $offset, $chunk_size);
                         $slice_count = count($slice);
                         if ($slice_count === 0) continue;
                         $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
                         $t_ins = $db->prepare("INSERT OR REPLACE INTO incoming_tame (dp_x, total_distance) VALUES " . $placeholders . ";");
                         $p_idx = 1;
                         foreach ($slice as $item) {
-                            $t_ins->bindValue($p_idx++, $item["x"], SQLITE3_BLOB);
-                            $t_ins->bindValue($p_idx++, $item["dist"], SQLITE3_BLOB);
+                            $t_ins->bindValue($p_idx++, $item["bin_x"], SQLITE3_BLOB);
+                            $packed_dist = ltrim($item["bin_dist"], "\0");
+                            $t_ins->bindValue($p_idx++, ($packed_dist === "") ? "\0" : $packed_dist, SQLITE3_BLOB);
                         }
                         $t_ins->execute();
                         $t_ins->close();

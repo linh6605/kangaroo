@@ -5,7 +5,7 @@
  *  - Single unified TAME + WILD Kangaroo pipeline for both Production & --verify
  *  - High-performance Montgomery simultaneous batch walk (CPU_GRP_SIZE = 1024 - Math/Amortization Optimal)
  *  - Full Native Multi-GPU CUDA execution with 256-bit host base-distance & staged respawn
- *  - Symmetric [-W/2, +W/2] Wild Kangaroo seeding (zero upper-bound blind spot)
+ *  - Forward [K, K + W] Wild Kangaroo seeding & [range_min, range_max + W] Tame coverage (zero blind spot)
  *  - Strict /dev/urandom 256-bit thread_local PRNG + pure rejection sampling
  *  - Persistent Keep-Alive CURL transport, lossless backpressure & dynamic TAME <-> WILD
  */
@@ -190,6 +190,23 @@ static void SetProcessName(const char *name = "k-engine") {
 }
 
 // Affine point addition handling identity, doubling, and inverse points cleanly
+// Portable 128-bit jump accumulator using GCC/Clang native unsigned __int128
+// Perfectly portable on x86_64, aarch64, and Apple Silicon
+static inline void AddJump128(Int &dst, const Int &jump) {
+    unsigned __int128 sum0 = (unsigned __int128)dst.bits64[0] + (unsigned __int128)jump.bits64[0];
+    dst.bits64[0] = (uint64_t)sum0;
+    unsigned __int128 sum1 = (unsigned __int128)dst.bits64[1] + (unsigned __int128)jump.bits64[1] + (sum0 >> 64);
+    dst.bits64[1] = (uint64_t)sum1;
+    uint64_t carry = (uint64_t)(sum1 >> 64);
+    if (__builtin_expect(carry != 0, 0)) {
+        unsigned __int128 sum2 = (unsigned __int128)dst.bits64[2] + carry;
+        dst.bits64[2] = (uint64_t)sum2;
+        if (__builtin_expect((sum2 >> 64) != 0, 0)) {
+            dst.bits64[3]++;
+        }
+    }
+}
+
 static Point SafeAddAffine(Secp256K1 *secp, Point &p1, Point &p2) {
     if (p1.isZero()) return p2;
     if (p2.isZero()) return p1;
@@ -608,7 +625,7 @@ static void WorkerTameThread(int thread_id, Secp256K1 *secp, JumpTable *jt, int 
 
             px[g].Set(&rx);
             py[g].Set(&ry);
-            distance[g].Add(&jt->d[j]);
+            AddJump128(distance[g], jt->d[j]);
             tame_step_count[g]++;
 
             if (IsDistinguishedPointFast(rx, dp_mask)) {
@@ -725,7 +742,7 @@ static void WorkerWildThread(int thread_id, Secp256K1 *secp, JumpTable *jt, int 
 
             px[g].Set(&rx);
             py[g].Set(&ry);
-            distance[g].Add(&jt->d[j]);
+            AddJump128(distance[g], jt->d[j]);
             wild_step_count[g]++;
 
             if (IsDistinguishedPointFast(rx, dp_mask)) {
