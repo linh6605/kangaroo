@@ -826,6 +826,7 @@ function calculate_hit_probability($total_traps, $wild_steps, $dp_bits, $space_w
 }
 
 function query_active_workers($db) {
+    prune_stale_workers($db);
     $now_ts = time();
     for ($attempt = 0; $attempt < 5; $attempt++) {
         $res = null;
@@ -1452,7 +1453,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
 
                     $db->exec("COMMIT;");
                     $in_tx = false;
-                    prune_stale_workers($db);
+                    // Removed from hot path: prune_stale_workers is handled in dashboard
 
                     // Active WAL Checkpoint with threshold-controlled TRUNCATE (prevents WAL bloating):
                     if ($actual_inserted > 0 && mt_rand(1, 50) === 1) {
@@ -1692,7 +1693,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     }
                     $db->exec("COMMIT;");
                     $in_w_tx = false;
-                    prune_stale_workers($db);
+                    // Removed from hot path: prune_stale_workers is handled in dashboard
                     break;
                 } catch (Throwable $_w_ex) {
                     if ($in_w_tx) {

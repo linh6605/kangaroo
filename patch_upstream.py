@@ -313,7 +313,7 @@ typedef struct {
     new_launch_wait = '''    // Safe Clamped Adaptive Sleep + Micro-Spin Polling (Zero-oversleep design)
     cudaMemcpyAsync(outputItemPinned,outputItem,4,cudaMemcpyDeviceToHost,0);
     cudaEventRecord(evt_sync,0);
-    static double s_avg_ms = 0.0;
+    static thread_local double s_avg_ms = 0.0;
     double t_start = Timer::get_tick();
     if(s_avg_ms > 15.0) {
       int safe_sleep = (int)(s_avg_ms - 3.0);
