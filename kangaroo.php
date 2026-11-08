@@ -1179,8 +1179,6 @@ try {
     $db->exec("PRAGMA cache_size = " . ($is_verify_mode ? "-4096" : "-262144") . ";");
     $db->exec("PRAGMA mmap_size = " . ($is_verify_mode ? "33554432" : "2147483648") . ";");
     $db->exec("PRAGMA temp_store = MEMORY;");
-    $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_wild (dp_x BLOB PRIMARY KEY, bin_dist BLOB NOT NULL) WITHOUT ROWID;");
-    $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_tame (dp_x BLOB PRIMARY KEY, total_distance BLOB NOT NULL) WITHOUT ROWID;");
 
 
     if ($db_needs_init) {
@@ -1369,6 +1367,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
         // Note: Worker registry and counters are updated atomically in master transaction at end of request
 
         if ($action === "submit_tame") {
+            $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_tame (dp_x BLOB PRIMARY KEY, total_distance BLOB NOT NULL) WITHOUT ROWID;");
             $items_to_insert = [];
             foreach ($dp_list as $dp) {
                 $bin_x = $dp["bin_x"];
@@ -1449,11 +1448,13 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $in_tx = false;
                     prune_stale_workers($db);
 
-                    // Active WAL Checkpoint (PASSIVE mode - 5% chance on successful trap insertion):
-                    // Prevents WAL file from bloating into gigabytes when concurrent reader locks are present
-                    if ($actual_inserted > 0 && mt_rand(1, 20) === 1) {
+                    // Active WAL Checkpoint with threshold-controlled TRUNCATE (prevents WAL bloating):
+                    if ($actual_inserted > 0 && mt_rand(1, 50) === 1) {
                         try {
-                            $db->exec("PRAGMA wal_checkpoint(PASSIVE);");
+                            $wal_stat = $db->querySingle("PRAGMA wal_checkpoint(PASSIVE);", true);
+                            if (isset($wal_stat["busy"]) && $wal_stat["busy"] === 0 && isset($wal_stat["log"]) && $wal_stat["log"] > 5000) {
+                                $db->exec("PRAGMA wal_checkpoint(TRUNCATE);");
+                            }
                         } catch (Throwable $_cp_ex) {}
                     }
                     break;
@@ -1504,6 +1505,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
         }
 
         if ($action === "check_wild") {
+            $db->exec("CREATE TEMP TABLE IF NOT EXISTS incoming_wild (dp_x BLOB PRIMARY KEY, bin_dist BLOB NOT NULL) WITHOUT ROWID;");
             if ($is_verify_mode) {
                 $range_min = get_required_setting($db, "range_min");
                 $range_max = get_required_setting($db, "range_max");

@@ -515,9 +515,9 @@ inline bool IsDistinguishedPointFast(const Int &x, uint64_t mask) {
 // With jump size up to 2^max_jump_bit, total steps S must satisfy:
 // S * 2^max_jump_bit < 2^127 => log2(S) <= 126 - max_jump_bit.
 inline uint64_t ComputeMaxKangarooSteps(int dp_bits, int max_jump_bit = 73) {
-    if (dp_bits <= 21) return 67108864ULL;
+    if (dp_bits <= 21) return 16777216ULL;
     int max_safe_exp = 126 - std::min(120, std::max(1, max_jump_bit));
-    int target_exp = std::min(dp_bits + 5, max_safe_exp);
+    int target_exp = std::min(dp_bits + 2, max_safe_exp);
     if (target_exp >= 63) return 0x7FFFFFFFFFFFFFFFULL;
     return (1ULL << target_exp);
 }
@@ -1362,7 +1362,7 @@ static bool SendBatchReliable(
             }
         }
 
-        if (res.curl_code != CURLE_OK) {
+        if (res.curl_code != CURLE_OK || res.http_code >= 500) {
             CleanupMainCurlHandle();
         }
         if (res.curl_code == CURLE_OK && res.http_code == 400) {
