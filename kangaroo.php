@@ -1387,23 +1387,29 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 // Multi-row chunk ingestion (250 rows / 500 params per INSERT):
                 // In-Memory Index-Organized Table (WITHOUT ROWID): filters duplicates in RAM before disk write
                 $db->exec("BEGIN TRANSACTION;");
-                $chunk_size = 250;
-                $total_items = count($items_to_insert);
-                for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
-                    $slice = array_slice($items_to_insert, $offset, $chunk_size);
-                    $slice_count = count($slice);
-                    if ($slice_count === 0) continue;
-                    $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
-                    $t_ins = $db->prepare("INSERT OR REPLACE INTO incoming_tame (dp_x, total_distance) VALUES " . $placeholders . ";");
-                    $p_idx = 1;
-                    foreach ($slice as $item) {
-                        $t_ins->bindValue($p_idx++, $item["x"], SQLITE3_BLOB);
-                        $t_ins->bindValue($p_idx++, $item["dist"], SQLITE3_BLOB);
+                try {
+                    $chunk_size = 250;
+                    $total_items = count($items_to_insert);
+                    for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
+                        $slice = array_slice($items_to_insert, $offset, $chunk_size);
+                        $slice_count = count($slice);
+                        if ($slice_count === 0) continue;
+                        $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
+                        $t_ins = $db->prepare("INSERT OR REPLACE INTO incoming_tame (dp_x, total_distance) VALUES " . $placeholders . ";");
+                        $p_idx = 1;
+                        foreach ($slice as $item) {
+                            $t_ins->bindValue($p_idx++, $item["x"], SQLITE3_BLOB);
+                            $t_ins->bindValue($p_idx++, $item["dist"], SQLITE3_BLOB);
+                        }
+                        $t_ins->execute();
+                        $t_ins->close();
                     }
-                    $t_ins->execute();
-                    $t_ins->close();
+                    $db->exec("COMMIT;");
+                } catch (Throwable $e) {
+                    try { $db->exec("ROLLBACK;"); } catch (Throwable $_rb) {}
+                    try { $db->exec("DELETE FROM incoming_tame;"); } catch (Throwable $_d) {}
+                    throw $e;
                 }
-                $db->exec("COMMIT;");
             }
 
             for ($attempt = 0; $attempt < 10; $attempt++) {
@@ -1522,23 +1528,29 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 // Multi-row chunk ingestion with INSERT OR REPLACE (250 rows / 500 params per chunk):
                 // Safe against internal duplicate wild DPs on PRIMARY KEY (dp_x) WITHOUT ROWID
                 $db->exec("BEGIN TRANSACTION;");
-                $chunk_size = 250;
-                $total_items = count($dp_list);
-                for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
-                    $slice = array_slice($dp_list, $offset, $chunk_size);
-                    $slice_count = count($slice);
-                    if ($slice_count === 0) continue;
-                    $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
-                    $ins_stmt = $db->prepare("INSERT OR REPLACE INTO incoming_wild (dp_x, bin_dist) VALUES " . $placeholders . ";");
-                    $p_idx = 1;
-                    foreach ($slice as $dp_item) {
-                        $ins_stmt->bindValue($p_idx++, $dp_item["bin_x"], SQLITE3_BLOB);
-                        $ins_stmt->bindValue($p_idx++, $dp_item["bin_dist"], SQLITE3_BLOB);
+                try {
+                    $chunk_size = 250;
+                    $total_items = count($dp_list);
+                    for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
+                        $slice = array_slice($dp_list, $offset, $chunk_size);
+                        $slice_count = count($slice);
+                        if ($slice_count === 0) continue;
+                        $placeholders = implode(",", array_fill(0, $slice_count, "(?, ?)"));
+                        $ins_stmt = $db->prepare("INSERT OR REPLACE INTO incoming_wild (dp_x, bin_dist) VALUES " . $placeholders . ";");
+                        $p_idx = 1;
+                        foreach ($slice as $dp_item) {
+                            $ins_stmt->bindValue($p_idx++, $dp_item["bin_x"], SQLITE3_BLOB);
+                            $ins_stmt->bindValue($p_idx++, $dp_item["bin_dist"], SQLITE3_BLOB);
+                        }
+                        $ins_stmt->execute();
+                        $ins_stmt->close();
                     }
-                    $ins_stmt->execute();
-                    $ins_stmt->close();
+                    $db->exec("COMMIT;");
+                } catch (Throwable $e) {
+                    try { $db->exec("ROLLBACK;"); } catch (Throwable $_rb) {}
+                    try { $db->exec("DELETE FROM incoming_wild;"); } catch (Throwable $_d) {}
+                    throw $e;
                 }
-                $db->exec("COMMIT;");
 
                 // Resilient JOIN execution with 5-attempt retry loop & exponential backoff (Task 3)
                 $sql_join = "SELECT t.dp_x, t.total_distance, w.bin_dist FROM incoming_wild w JOIN tame_traps t ON t.dp_x = w.dp_x;";

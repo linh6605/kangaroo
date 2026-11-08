@@ -310,10 +310,16 @@ typedef struct {
     }
     cudaEventDestroy(evt);'''
 
-    new_launch_wait = '''    // Hybrid spin-yield polling using persistent cudaEvent_t (eliminates 1 to 4 ms sleep bubbles)
+    new_launch_wait = '''    // Safe Clamped Adaptive Sleep + Micro-Spin Polling (Zero-oversleep design)
     cudaMemcpyAsync(outputItemPinned,outputItem,4,cudaMemcpyDeviceToHost,0);
     cudaEventRecord(evt_sync,0);
-    for(int spin = 0; spin < 2000; ++spin) {
+    static double s_avg_ms = 0.0;
+    double t_start = Timer::get_tick();
+    if(s_avg_ms > 15.0) {
+      int safe_sleep = (int)(s_avg_ms - 3.0);
+      if(safe_sleep > 0) Timer::SleepMillis(safe_sleep);
+    }
+    for(int spin = 0; spin < 4000; ++spin) {
       if(cudaEventQuery(evt_sync) == cudaSuccess) break;
       #if defined(__x86_64__) || defined(_M_X64)
       __builtin_ia32_pause();
@@ -321,7 +327,9 @@ typedef struct {
     }
     while(cudaEventQuery(evt_sync) == cudaErrorNotReady) {
       Timer::SleepMillis(1);
-    }'''
+    }
+    double elapsed_ms = (Timer::get_tick() - t_start) * 1000.0;
+    s_avg_ms = (s_avg_ms <= 0.0) ? elapsed_ms : (0.9 * s_avg_ms + 0.1 * elapsed_ms);'''
 
     if old_launch_pattern in cu:
         cu = cu.replace(old_launch_pattern, new_launch_wait)
