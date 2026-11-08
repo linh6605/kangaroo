@@ -867,8 +867,13 @@ function query_active_workers($db) {
             $res->finalize();
             return [$workers_list, $online_count, $total_hashrate_mhs];
         } catch (Throwable $ex) {
+            if ($act_res) {
+                $act_res->finalize();
+                $act_res = null;
+            }
             if ($res) {
                 $res->finalize();
+                $res = null;
             }
             if ($attempt === 4) {
                 throw new DbBusyException("Database busy while querying workers");
@@ -1546,6 +1551,10 @@ if ($action === "submit_tame" || $action === "check_wild") {
                             break;
                         }
                     } catch (Throwable $_j_ex) {
+                        if (isset($sres) && $sres instanceof SQLite3Result) {
+                            $sres->finalize();
+                            $sres = null;
+                        }
                         if ($j_attempt === 4) {
                             $db->exec("DELETE FROM incoming_wild;");
                             throw new DbBusyException("Database busy during wild collision check: " . $_j_ex->getMessage());
