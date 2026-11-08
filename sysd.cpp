@@ -358,6 +358,9 @@ static HttpResult HttpGet(const std::string &url) {
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
     out.curl_code = curl_easy_perform(curl);
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &out.http_code);
+    if (out.curl_code != CURLE_OK || out.http_code >= 500) {
+        CleanupMainCurlHandle();
+    }
     return out;
 }
 
