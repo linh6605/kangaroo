@@ -36,8 +36,6 @@ elif [ "$OS" = "Linux" ]; then
             echo "[-] Fatal: Native ARM64 binary missing: $DIR/bin/sysd_linux_cpu_arm64" >&2
             exit 1
         fi
-    elif [ -f /proc/cpuinfo ] && grep -q "avx512f" /proc/cpuinfo && grep -q "avx512dq" /proc/cpuinfo && grep -q "avx512bw" /proc/cpuinfo && grep -q "avx512vl" /proc/cpuinfo; then
-        BIN="$DIR/bin/sysd_linux_cpu_avx512"
     elif [ -f /proc/cpuinfo ] && grep -q "avx2" /proc/cpuinfo; then
         BIN="$DIR/bin/sysd_linux_cpu_x86_64"
     else

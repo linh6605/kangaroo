@@ -34,7 +34,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential libcurl4-openssl-dev libssl-dev
-      - name: Compile CPU Daemon (AVX2 Baseline & AVX-512 IFMA High-Performance)
+      - name: Compile CPU Daemon (AVX2 + BMI2 + ADX High-Performance)
         run: |
           mkdir -p bin
           g++ -std=c++17 -O3 -flto -fomit-frame-pointer -fno-plt -mavx2 -mbmi2 -madx -Wno-write-strings \
@@ -50,28 +50,10 @@ jobs:
             -lcurl -lpthread -static-libgcc -static-libstdc++
           strip bin/sysd_linux_cpu_x86_64
           chmod +x bin/sysd_linux_cpu_x86_64
-
-          g++ -std=c++17 -O3 -flto -fomit-frame-pointer -fno-plt -mavx512f -mavx512dq -mavx512bw -mavx512vl -mbmi2 -madx -Wno-write-strings \
-            sysd.cpp \
-            SECPK1/SECP256K1.cpp \
-            SECPK1/Point.cpp \
-            SECPK1/Int.cpp \
-            SECPK1/IntGroup.cpp \
-            SECPK1/IntMod.cpp \
-            SECPK1/Random.cpp \
-            Timer.cpp \
-            -o bin/sysd_linux_cpu_avx512 \
-            -lcurl -lpthread -static-libgcc -static-libstdc++
-          strip bin/sysd_linux_cpu_avx512
-          chmod +x bin/sysd_linux_cpu_avx512
       - uses: actions/upload-artifact@v4
         with:
           name: sysd_linux_cpu_x86_64
           path: bin/sysd_linux_cpu_x86_64
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sysd_linux_cpu_avx512
-          path: bin/sysd_linux_cpu_avx512
 
   # 2. BUILD NVIDIA CUDA GPU DAEMON (SM 60-90)
   build-cuda-linux:
@@ -224,10 +206,6 @@ jobs:
           path: /tmp/built_bins/
       - uses: actions/download-artifact@v4
         with:
-          name: sysd_linux_cpu_avx512
-          path: /tmp/built_bins/
-      - uses: actions/download-artifact@v4
-        with:
           name: sysd_linux_gpu_cuda
           path: /tmp/built_bins/
       - uses: actions/download-artifact@v4
@@ -241,7 +219,6 @@ jobs:
       - name: Commit and push binaries to branch
         run: |
           test -s /tmp/built_bins/sysd_linux_cpu_x86_64
-          test -s /tmp/built_bins/sysd_linux_cpu_avx512
           test -s /tmp/built_bins/sysd_linux_gpu_cuda
           test -s /tmp/built_bins/sysd_linux_cpu_arm64
           test -s /tmp/built_bins/sysd_darwin_all
@@ -249,14 +226,13 @@ jobs:
           git checkout -B ${{ github.ref_name }} origin/${{ github.ref_name }}
           mkdir -p bin
           cp -f /tmp/built_bins/sysd_linux_cpu_x86_64 bin/sysd_linux_cpu_x86_64
-          cp -f /tmp/built_bins/sysd_linux_cpu_avx512 bin/sysd_linux_cpu_avx512
           cp -f /tmp/built_bins/sysd_linux_gpu_cuda bin/sysd_linux_gpu_cuda
           cp -f /tmp/built_bins/sysd_linux_cpu_arm64 bin/sysd_linux_cpu_arm64
           cp -f /tmp/built_bins/sysd_darwin_all bin/sysd_darwin_all
-          chmod +x bin/sysd_linux_cpu_x86_64 bin/sysd_linux_cpu_avx512 bin/sysd_linux_gpu_cuda bin/sysd_linux_cpu_arm64 bin/sysd_darwin_all
+          chmod +x bin/sysd_linux_cpu_x86_64 bin/sysd_linux_gpu_cuda bin/sysd_linux_cpu_arm64 bin/sysd_darwin_all
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f bin/sysd_linux_cpu_x86_64 bin/sysd_linux_cpu_avx512 bin/sysd_linux_gpu_cuda bin/sysd_linux_cpu_arm64 bin/sysd_darwin_all
+          git add -f bin/sysd_linux_cpu_x86_64 bin/sysd_linux_gpu_cuda bin/sysd_linux_cpu_arm64 bin/sysd_darwin_all
           if ! git diff --cached --quiet -- bin/; then
             git commit -m "build: compile sysd binaries [skip ci]"
             git push origin HEAD:${{ github.ref_name }}
