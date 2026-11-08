@@ -1039,6 +1039,13 @@ static void WorkerGpuThread(int gpu_id, size_t active_gpu_count, Secp256K1 *secp
     } else {
         gpu->SetKangaroos(px.data(), py.data(), zero_dists.data());
     }
+    // Zero-overhead Host RAM reclamation: Release 126 MB CPU memory no longer read after GPU VRAM upload
+    px.clear();
+    px.shrink_to_fit();
+    py.clear();
+    py.shrink_to_fit();
+    zero_dists.clear();
+    zero_dists.shrink_to_fit();
     if (!gpu->callKernel()) {
         std::cerr << "[-] Fatal GPU #" << gpu_id << ": Initial CUDA kernel launch failed\n";
         cudaDeviceSynchronize();

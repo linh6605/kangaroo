@@ -1447,12 +1447,12 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $in_tx = false;
                     // Removed from hot path: prune_stale_workers is handled in dashboard
 
-                    // Active WAL Checkpoint with threshold-controlled TRUNCATE (prevents WAL bloating):
+                    // Active WAL Checkpoint with threshold-controlled RESTART (avoids Exclusive Lock & ftruncate) (prevents WAL bloating):
                     if ($actual_inserted > 0 && mt_rand(1, 50) === 1) {
                         try {
                             $wal_stat = $db->querySingle("PRAGMA wal_checkpoint(PASSIVE);", true);
                             if (isset($wal_stat["busy"]) && $wal_stat["busy"] === 0 && isset($wal_stat["log"]) && $wal_stat["log"] > 5000) {
-                                $db->exec("PRAGMA wal_checkpoint(TRUNCATE);");
+                                $db->exec("PRAGMA wal_checkpoint(RESTART);");
                             }
                         } catch (Throwable $_cp_ex) {}
                     }
