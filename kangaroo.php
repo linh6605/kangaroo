@@ -1176,7 +1176,7 @@ try {
         $db->exec("PRAGMA journal_mode = WAL;");
     }
     $db->exec("PRAGMA synchronous = NORMAL;");
-    $db->exec("PRAGMA wal_autocheckpoint = 4000;");
+    $db->exec("PRAGMA wal_autocheckpoint = 8000;");
     $db->exec("PRAGMA cache_size = " . ($is_verify_mode ? "-4096" : "-262144") . ";");
     $db->exec("PRAGMA mmap_size = " . ($is_verify_mode ? "33554432" : "8589934592") . ";");
     $db->exec("PRAGMA temp_store = MEMORY;");
@@ -1405,7 +1405,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 }
             }
 
-            for ($attempt = 0; $attempt < 10; $attempt++) {
+            for ($attempt = 0; $attempt < 15; $attempt++) {
                 $in_tx = false;
                 try {
                     $db->exec("BEGIN IMMEDIATE TRANSACTION;");
@@ -1461,13 +1461,13 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     if ($in_tx) {
                         try { $db->exec("ROLLBACK;"); } catch (Throwable $_rb) {}
                     }
-                    if ($attempt === 9) {
+                    if ($attempt === 14) {
                         if ($batch_size > 0) {
                             try { $db->exec("DELETE FROM incoming_tame;"); } catch (Throwable $_d) {}
                         }
                         throw new DbBusyException("Database busy during batch commit");
                     }
-                    usleep(15000 * ($attempt + 1) + rand(1000, 4000));
+                    usleep(20000 * ($attempt + 1) + mt_rand(2000, 10000));
                 }
             }
 
@@ -1590,11 +1590,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 // Defensive reading: prevents 500 error if key is unseeded
                 $total_traps_now = intval(find_setting_or_null($db, "total_tame_traps") ?? 0);
 
-                        if ($batch_size > 0) {
-                            increment_setting_int($db, "total_wild_dps", $batch_size);
-                        }
-
-                        if ($is_verify_mode) {
+                if ($is_verify_mode) {
                             $active_pid = intval(get_required_setting($db, "verify_puzzle_id"));
                             if (!isset($VERIFY_EXPECTED_KEYS[$active_pid])) {
                                 $db->close();
@@ -1654,7 +1650,7 @@ if ($action === "submit_tame" || $action === "check_wild") {
 
 
 
-            for ($w_att = 0; $w_att < 5; $w_att++) {
+            for ($w_att = 0; $w_att < 10; $w_att++) {
                 $in_w_tx = false;
                 try {
                     $db->exec("BEGIN IMMEDIATE TRANSACTION;");
@@ -1701,10 +1697,10 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     if ($in_w_tx) {
                         try { $db->exec("ROLLBACK;"); } catch (Throwable $_rb) {}
                     }
-                    if ($w_att === 4) {
+                    if ($w_att === 9) {
                         break;
                     }
-                    usleep(10000 * ($w_att + 1));
+                    usleep(20000 * ($w_att + 1) + mt_rand(2000, 8000));
                 }
             }
 

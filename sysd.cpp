@@ -600,7 +600,7 @@ static void WorkerTameThread(int thread_id, Secp256K1 *secp, JumpTable *jt, int 
         for (int g = 0; g < CPU_GRP_SIZE; ++g) {
             jmp[g] = (uint32_t)(px[g].bits64[0] & (NB_JUMP - 1));
             dx[g].ModSub(&px[g], &jt->Jx[jmp[g]]);
-            while (dx[g].IsZero()) {
+            while (__builtin_expect(dx[g].IsZero(), 0)) {
                 jmp[g] = (jmp[g] + 1) & (NB_JUMP - 1);
                 dx[g].ModSub(&px[g], &jt->Jx[jmp[g]]);
             }
@@ -717,7 +717,7 @@ static void WorkerWildThread(int thread_id, Secp256K1 *secp, JumpTable *jt, int 
         for (int g = 0; g < CPU_GRP_SIZE; ++g) {
             jmp[g] = (uint32_t)(px[g].bits64[0] & (NB_JUMP - 1));
             dx[g].ModSub(&px[g], &jt->Jx[jmp[g]]);
-            while (dx[g].IsZero()) {
+            while (__builtin_expect(dx[g].IsZero(), 0)) {
                 jmp[g] = (jmp[g] + 1) & (NB_JUMP - 1);
                 dx[g].ModSub(&px[g], &jt->Jx[jmp[g]]);
             }
@@ -1056,11 +1056,13 @@ static void WorkerGpuThread(int gpu_id, size_t active_gpu_count, Secp256K1 *secp
     std::vector<ITEM> gpu_found;
     std::vector<uint64_t> respawn_indices;
     std::vector<bool> in_respawn(total_kangaroos, false);
+    std::vector<DPRecord> local_recs;
     Int zero_int;
     zero_int.SetInt32(0);
 
     while (g_state.worker_active.load()) {
         gpu_found.clear();
+        local_recs.clear();
         if (!gpu->Launch(gpu_found)) {
             std::cerr << "[-] Fatal GPU #" << gpu_id << ": CUDA kernel execution failed\n";
             cudaDeviceSynchronize();
@@ -1072,7 +1074,6 @@ static void WorkerGpuThread(int gpu_id, size_t active_gpu_count, Secp256K1 *secp
         uint64_t batch_steps = (uint64_t)total_kangaroos * NB_RUN;
         g_state.total_steps += batch_steps;
         respawn_indices.clear();
-        std::vector<DPRecord> local_recs;
 
         if (!gpu_found.empty()) {
             local_recs.reserve(gpu_found.size());
