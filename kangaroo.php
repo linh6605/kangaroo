@@ -1523,7 +1523,6 @@ if ($action === "submit_tame" || $action === "check_wild") {
                 $db->exec("BEGIN TRANSACTION;");
                 try {
                     $chunk_size = 250;
-                    $chunk_size = 250;
                     $total_items = $batch_size;
                     for ($offset = 0; $offset < $total_items; $offset += $chunk_size) {
                         $end = min($offset + $chunk_size, $total_items);
@@ -1687,6 +1686,16 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $db->exec("COMMIT;");
                     $in_w_tx = false;
                     // Removed from hot path: prune_stale_workers is handled in dashboard
+
+                    // Active WAL Checkpoint with threshold-controlled RESTART (prevents WAL bloating during long WILD hunts):
+                    if ($batch_size > 0 && mt_rand(1, 100) === 1) {
+                        try {
+                            $wal_stat = $db->querySingle("PRAGMA wal_checkpoint(PASSIVE);", true);
+                            if (isset($wal_stat["busy"]) && $wal_stat["busy"] === 0 && isset($wal_stat["log"]) && $wal_stat["log"] > 3000) {
+                                $db->exec("PRAGMA wal_checkpoint(RESTART);");
+                            }
+                        } catch (Throwable $_cp_ex) {}
+                    }
                     break;
                 } catch (Throwable $_w_ex) {
                     if ($in_w_tx) {
