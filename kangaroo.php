@@ -329,7 +329,7 @@ function fp_inv($a, $P, $ONE) {
 }
 
 function fn_mod($a, $N) {
-    while (u256_cmp($a, $N) >= 0) {
+    if (u256_cmp($a, $N) >= 0) {
         list($a, $_) = u256_sub($a, $N);
     }
     return $a;
