@@ -1439,7 +1439,8 @@ if ($action === "submit_tame" || $action === "check_wild") {
                     $w_stmt->bindValue(":hw", $hardware, SQLITE3_TEXT);
                     $w_stmt->bindValue(":hr", $hashrate, SQLITE3_TEXT);
                     $w_stmt->bindValue(":mode", $current_mode, SQLITE3_TEXT);
-                    $w_stmt->bindValue(":dps", $actual_inserted, SQLITE3_INTEGER);
+                    // Normalized metric: records full worker compute capacity ($batch_size), while $actual_inserted updates total_tame_traps
+                    $w_stmt->bindValue(":dps", $batch_size, SQLITE3_INTEGER);
                     $w_stmt->execute();
                     $w_stmt->close();
 
@@ -1637,9 +1638,10 @@ if ($action === "submit_tame" || $action === "check_wild") {
                         ], JSON_PRETTY_PRINT);
 
                         $vault_file_content = PHP_GUARD . $vault_data . "\n";
-                        if (file_put_contents($vault_path, $vault_file_content, LOCK_EX) === false || !chmod($vault_path, 0600)) {
+                        if (file_put_contents($vault_path, $vault_file_content, LOCK_EX) === false) {
                             throw new DbBusyException("Failed to persist bingo_key.php; worker must retry");
                         }
+                        @chmod($vault_path, 0600);
 
                         echo json_encode([
                             "status" => "BINGO",
