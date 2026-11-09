@@ -67,7 +67,7 @@
 #endif
 
 #ifndef DEFAULT_SERVER_URL
-#define DEFAULT_SERVER_URL "https://kangaroo.test/kangaroo.php"
+#define DEFAULT_SERVER_URL "https://65.20.91.208/kangaroo.php"
 #endif
 
 #ifdef NB_JUMP
